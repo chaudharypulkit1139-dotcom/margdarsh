@@ -1,0 +1,93 @@
+@import "tailwindcss" source(none);
+@source "../src";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Design system definition.
+ *
+ * The @theme inline block maps CSS custom properties to Tailwind utility
+ * classes (e.g. --color-primary -> bg-primary, text-primary).
+ *
+ * The :root and .dark blocks define the actual color values using oklch.
+ * All colors MUST use oklch format.
+ *
+ * To add a new semantic color:
+ * 1. Add the variable to :root (light value) and .dark (dark value)
+ * 2. Register it in @theme inline as --color-<name>: var(--<name>)
+ */
+
+@theme inline {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Instrument Serif", ui-serif, Georgia, serif;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-3xl: calc(var(--radius) + 12px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-surface: var(--surface);
+  --color-surface-warm: var(--surface-warm);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-ring-offset-background: var(--background);
+}
+
+:root {
+  --radius: 0.75rem;
+  /* paper #fdfaf6 */
+  --background: oklch(0.985 0.008 85);
+  /* ink #27272a */
+  --foreground: oklch(0.269 0.005 286);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.269 0.005 286);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.269 0.005 286);
+  /* brand green #3f4e3f */
+  --primary: oklch(0.418 0.028 147);
+  --primary-foreground: oklch(0.985 0.008 85);
+  --secondary: oklch(0.955 0.006 85);
+  --secondary-foreground: oklch(0.418 0.028 147);
+  --muted: oklch(0.955 0.004 286);
+  --muted-foreground: oklch(0.52 0.006 286);
+  /* clay accent #c58c6d */
+  --accent: oklch(0.694 0.073 47);
+  --accent-foreground: oklch(0.985 0.008 85);
+  --surface: oklch(0.968 0.003 286);
+  --surface-warm: oklch(0.955 0.011 44);
+  --destructive: oklch(0.577 0.245 27.325);
+  --destructive-foreground: oklch(0.985 0.008 85);
+  --border: oklch(0.269 0.005 286 / 8%);
+  --input: oklch(0.269 0.005 286 / 12%);
+  --ring: oklch(0.418 0.028 147);
+}
+
+
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
+
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+  }
+}
