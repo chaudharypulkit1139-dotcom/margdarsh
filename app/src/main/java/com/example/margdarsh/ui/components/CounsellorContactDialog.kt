@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,18 +48,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
+import com.example.margdarsh.R
 import com.example.margdarsh.ui.theme.ForestGreen
 import com.example.margdarsh.ui.theme.PaperBackground
-import com.example.margdarsh.ui.theme.PaperSurface
 import com.example.margdarsh.ui.theme.PaperSurfaceWarm
 import com.example.margdarsh.ui.theme.WarmClay
 
@@ -71,9 +71,9 @@ fun CounsellorContactDialog(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val counsellorName = "Banty Panchal"
+    val counsellorName = "Dr. B.B. Panchal"
     val counsellorPhone = "+91 79098 06620"
-    val counsellorEmail = "cpulkit410@gmail.com"
+    val counsellorEmail = "rankmakersindore@gmail.com"
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -152,7 +152,7 @@ fun CounsellorContactDialog(
 
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    // Counsellor Card
+                    // Counsellor Card with Photo
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(18.dp),
@@ -166,34 +166,43 @@ fun CounsellorContactDialog(
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Box(
+                                Image(
+                                    painter = painterResource(id = R.drawable.dr_bb_panchal_counsellor_1789197215041),
+                                    contentDescription = counsellorName,
+                                    contentScale = ContentScale.Crop,
                                     modifier = Modifier
-                                        .size(44.dp)
+                                        .size(54.dp)
                                         .clip(CircleShape)
-                                        .background(ForestGreen),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Verified,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.surface,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                }
+                                        .background(ForestGreen)
+                                )
 
                                 Column {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = counsellorName,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = ForestGreen,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Icon(
+                                            imageVector = Icons.Default.Verified,
+                                            contentDescription = null,
+                                            tint = ForestGreen,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
                                     Text(
-                                        text = counsellorName,
-                                        style = MaterialTheme.typography.titleLarge,
-                                        color = ForestGreen,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = "Master Career & Academic Strategist",
+                                        text = "Senior Career Counsellor • 25+ Yrs Exp.",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = WarmClay
+                                    )
+                                    Text(
+                                        text = "Alison Univ Certified • Bodhami Registered",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
@@ -223,7 +232,7 @@ fun CounsellorContactDialog(
 
                     Spacer(modifier = Modifier.height(20.dp))
 
-                    // Primary Action: Email Dossier to cpulkit410@gmail.com
+                    // Primary Action: Email Dossier
                     Button(
                         onClick = {
                             sendEmailToCounsellor(context, counsellorEmail, studentName, reportText)
@@ -236,7 +245,7 @@ fun CounsellorContactDialog(
                     ) {
                         Icon(imageVector = Icons.Default.Send, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Send Complete Dossier to $counsellorEmail", fontSize = 13.sp)
+                        Text("Send Dossier to $counsellorEmail", fontSize = 13.sp)
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
@@ -309,14 +318,8 @@ fun sendEmailToCounsellor(context: Context, counsellorEmail: String, studentName
 }
 
 fun openWhatsApp(context: Context, phoneFormatted: String, studentName: String) {
-    val message = "Hello Counsellor Banty Panchal, I have completed the Margdarsh Career Assessment for ${studentName.ifBlank { "my child" }} and would like to schedule a 1-on-1 strategy session."
-    val url = "https://api.whatsapp.com/send?phone=$phoneFormatted&text=${Uri.encode(message)}"
-    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-    try {
-        context.startActivity(intent)
-    } catch (e: Exception) {
-        Toast.makeText(context, "Unable to open WhatsApp.", Toast.LENGTH_SHORT).show()
-    }
+    val message = "Hello Dr. B.B. Panchal, I have completed the Margdarsh Career Assessment for ${studentName.ifBlank { "my child" }} and would like to schedule a 1-on-1 career strategy session."
+    com.example.margdarsh.util.WhatsAppLauncher.launch(context, phoneFormatted, message)
 }
 
 fun copyReportToClipboard(context: Context, reportText: String) {

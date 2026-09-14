@@ -3,8 +3,8 @@ package com.example.margdarsh.ui.components
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,10 +22,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Send
-import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -42,13 +42,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
+import com.example.margdarsh.R
 import com.example.margdarsh.data.StudentProfile
 import com.example.margdarsh.ui.theme.ForestGreen
 import com.example.margdarsh.ui.theme.PaperBackground
@@ -63,9 +67,10 @@ fun CounsellorReminderDialog(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val counsellorName = "Banty Panchal"
+    val counsellorName = "Dr. B.B. Panchal"
     val counsellorPhone = "+917909806620"
     val counsellorDisplayPhone = "+91 79098 06620"
+    val counsellorEmail = "rankmakersindore@gmail.com"
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -134,7 +139,7 @@ fun CounsellorReminderDialog(
                     Spacer(modifier = Modifier.height(14.dp))
 
                     Text(
-                        text = "You are missing out on your best career & job opportunities!",
+                        text = "Secure Your Child's Future with Professional Career Guidance",
                         style = MaterialTheme.typography.headlineMedium,
                         color = ForestGreen,
                         fontWeight = FontWeight.Bold,
@@ -145,7 +150,7 @@ fun CounsellorReminderDialog(
 
                     val studentDisplayName = if (profile.studentName.isNotBlank()) profile.studentName else "Student"
                     Text(
-                        text = "Hello $studentDisplayName, standard test scores alone only tell half the story. Without strategic subject selection and competitive entrance planning, students risk settling for lower-paying streams or missing Tier-1 admissions.",
+                        text = "Hello $studentDisplayName, marks alone only show what you've memorized—not which careers you will excel in. Without strategic subject and entrance planning, students risk settling for lower-paying streams or missing out on Tier-1 colleges.",
                         style = MaterialTheme.typography.bodyMedium,
                         lineHeight = 20.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -153,7 +158,7 @@ fun CounsellorReminderDialog(
 
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    // Counsellor Card
+                    // Counselor Card with Photo
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(18.dp),
@@ -168,42 +173,57 @@ fun CounsellorReminderDialog(
                             Row(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = ForestGreen.copy(alpha = 0.15f),
-                                    modifier = Modifier.size(44.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Default.Star,
-                                            contentDescription = null,
-                                            tint = ForestGreen,
-                                            modifier = Modifier.size(24.dp)
-                                        )
-                                    }
-                                }
+                                Image(
+                                    painter = painterResource(id = R.drawable.dr_bb_panchal_counsellor_1789197215041),
+                                    contentDescription = counsellorName,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(64.dp)
+                                        .clip(CircleShape)
+                                        .background(ForestGreen)
+                                )
 
-                                Spacer(modifier = Modifier.width(12.dp))
+                                Spacer(modifier = Modifier.width(14.dp))
 
                                 Column {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = counsellorName,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = ForestGreen,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Icon(
+                                            imageVector = Icons.Default.Verified,
+                                            contentDescription = "Verified",
+                                            tint = ForestGreen,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
                                     Text(
-                                        text = counsellorName,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = ForestGreen,
-                                        fontWeight = FontWeight.Bold
+                                        text = "Senior Career Counsellor • Bodhami Registered",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     Text(
-                                        text = "Certified Senior Career Counsellor",
-                                        style = MaterialTheme.typography.bodySmall,
+                                        text = "Director System & Planning - EduTech Classes",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = WarmClay,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = "25+ Years Experience (Alison Univ U.K. Certified)",
+                                        style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
 
-                            Spacer(modifier = Modifier.height(10.dp))
+                            Spacer(modifier = Modifier.height(12.dp))
 
                             Text(
-                                text = "Speak with your counsellor today to finalize your subjects, build a backup stream strategy, and secure your highest-paying career pathway.",
+                                text = "Speak with Dr. Panchal today to review your psychometric test results, select stream combinations, and build your roadmap to high-paying careers.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 lineHeight = 18.sp
@@ -216,13 +236,8 @@ fun CounsellorReminderDialog(
                     // Action Buttons
                     Button(
                         onClick = {
-                            val cleanNumber = counsellorPhone.replace("+", "").trim()
-                            val msg = Uri.encode(
-                                "Hello Sir, I am ${profile.studentName.ifBlank { "a student" }} (${profile.studentClass}). I am exploring my best career and stream options on Margdarsh and would like your personalized career guidance."
-                            )
-                            val waUri = Uri.parse("https://wa.me/$cleanNumber?text=$msg")
-                            val intent = Intent(Intent.ACTION_VIEW, waUri)
-                            context.startActivity(intent)
+                            val message = "Hello Dr. Panchal, I am ${profile.studentName.ifBlank { "a student" }} (${profile.studentClass}). I am exploring my best career and stream options on Margdarsh and would like your personalized career guidance."
+                            com.example.margdarsh.util.WhatsAppLauncher.launch(context, counsellorPhone, message)
                         },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -238,7 +253,7 @@ fun CounsellorReminderDialog(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "WhatsApp Counsellor Now",
+                            text = "WhatsApp Dr. Panchal Now",
                             fontWeight = FontWeight.Bold,
                             fontSize = 15.sp
                         )
@@ -246,48 +261,70 @@ fun CounsellorReminderDialog(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    OutlinedButton(
-                        onClick = {
-                            val callIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$counsellorPhone"))
-                            context.startActivity(callIntent)
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("call_counsellor_reminder_button"),
-                        shape = CircleShape,
-                        border = BorderStroke(1.5.dp, ForestGreen)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Phone,
-                            contentDescription = null,
-                            tint = ForestGreen,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Call $counsellorDisplayPhone",
-                            color = ForestGreen,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
+                        OutlinedButton(
+                            onClick = {
+                                val callIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$counsellorPhone"))
+                                context.startActivity(callIntent)
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp)
+                                .testTag("call_counsellor_reminder_button"),
+                            shape = CircleShape,
+                            border = BorderStroke(1.5.dp, ForestGreen)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Phone,
+                                contentDescription = null,
+                                tint = ForestGreen,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Call Directly",
+                                color = ForestGreen,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp
+                            )
+                        }
 
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    OutlinedButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(44.dp)
-                            .testTag("continue_to_app_button"),
-                        shape = CircleShape,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                    ) {
-                        Text(
-                            text = "Continue to App",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontWeight = FontWeight.Medium
-                        )
+                        OutlinedButton(
+                            onClick = {
+                                val mailIntent = Intent(Intent.ACTION_SENDTO).apply {
+                                    data = Uri.parse("mailto:$counsellorEmail")
+                                    putExtra(Intent.EXTRA_SUBJECT, "Margdarsh Career Inquiry - ${profile.studentName}")
+                                    putExtra(
+                                        Intent.EXTRA_TEXT,
+                                        "Respected Dr. Panchal,\n\nI am ${profile.studentName} from ${profile.city}. Please find my details for career counselling:\nClass: ${profile.studentClass}\nPhone: ${profile.phoneNumber}\n\nThank you."
+                                    )
+                                }
+                                context.startActivity(mailIntent)
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp)
+                                .testTag("email_counsellor_reminder_button"),
+                            shape = CircleShape,
+                            border = BorderStroke(1.5.dp, WarmClay)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Email,
+                                contentDescription = null,
+                                tint = WarmClay,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Email Inquiry",
+                                color = WarmClay,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp
+                            )
+                        }
                     }
                 }
             }

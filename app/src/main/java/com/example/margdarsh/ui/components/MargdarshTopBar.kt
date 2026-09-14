@@ -52,30 +52,11 @@ fun MargdarshTopBar(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable { onHomeClick() }
-                    .padding(4.dp)
-                    .testTag("app_brand_logo")
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(16.dp)
-                        .clip(CircleShape)
-                        .background(ForestGreen)
-                )
-                Text(
-                    text = "Margdarsh",
-                    fontFamily = FontFamily.Serif,
-                    fontStyle = FontStyle.Italic,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = ForestGreen
-                )
-            }
+            MargdarshLogoCompact(
+                onClick = onHomeClick,
+                iconSize = 34.dp,
+                textSize = 21
+            )
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,

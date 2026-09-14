@@ -11,15 +11,15 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
 private val LightColorScheme = lightColorScheme(
-    primary = ForestGreen,
+    primary = RoyalBlue,
     onPrimary = CardBackground,
     primaryContainer = PaperSurface,
-    onPrimaryContainer = ForestGreenDark,
-    secondary = WarmClay,
+    onPrimaryContainer = MargNavy,
+    secondary = AmberGold,
     onSecondary = CardBackground,
     secondaryContainer = PaperSurfaceWarm,
-    onSecondaryContainer = WarmClayDark,
-    tertiary = ForestGreenLight,
+    onSecondaryContainer = AmberGoldDark,
+    tertiary = MargNavy,
     onTertiary = CardBackground,
     background = PaperBackground,
     onBackground = InkTextPrimary,

@@ -10,6 +10,7 @@ import com.example.margdarsh.data.StreamResult
 import com.example.margdarsh.data.StudentProfile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
@@ -36,16 +37,55 @@ object DossierAutoDispatcher {
     const val NTFY_TOPIC_1 = "margdarsh_leads_cpulkit410"
     const val NTFY_TOPIC_2 = "margdarsh_leads_pulkit"
 
+    // Inbuilt Google Sheet Webhook URL (auto-updates Google Drive Sheet with 0 setup)
+    const val BUILTIN_GOOGLE_SHEET_WEBHOOK_URL =
+        "https://script.google.com/macros/s/AKfycbyEYasjKnkvZYeFCzXT0UV0EyMq9NUGaJM5Jv0XsoCV3ZV3SeY94o_XBi5JeFOOht1X/exec"
+
+    @Volatile
+    var customGoogleSheetWebhookUrl: String = BUILTIN_GOOGLE_SHEET_WEBHOOK_URL
+
     private fun getCurrentTimestamp(): String {
         return SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date())
     }
 
-    private fun getShortRef(): String {
+    internal fun getShortRef(): String {
         return "MD-" + UUID.randomUUID().toString().take(6).uppercase()
     }
 
     /**
-     * Helper to transmit a message across ntfy push feed and email relays
+     * Tests live connectivity to ntfy.sh and returns the result
+     */
+    suspend fun testNtfyConnectivity(topic: String = NTFY_TOPIC_1): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        val testUrl = URL("https://ntfy.sh/$topic")
+        try {
+            val conn = testUrl.openConnection() as HttpURLConnection
+            conn.requestMethod = "POST"
+            conn.setRequestProperty("Content-Type", "text/plain; charset=utf-8")
+            conn.setRequestProperty("Title", "MargDarsh Connectivity Test")
+            conn.setRequestProperty("Tags", "white_check_mark,bell")
+            conn.connectTimeout = 7000
+            conn.readTimeout = 7000
+            conn.doOutput = true
+
+            val pingMessage = "MargDarsh Live Sync Test Ping\nConnected successfully at ${getCurrentTimestamp()}"
+            OutputStreamWriter(conn.outputStream, "UTF-8").use { writer ->
+                writer.write(pingMessage)
+                writer.flush()
+            }
+
+            val code = conn.responseCode
+            if (code in 200..299) {
+                Pair(true, "ntfy is ACTIVE (HTTP $code). Notifications are delivering to https://ntfy.sh/$topic")
+            } else {
+                Pair(false, "ntfy responded with HTTP $code for topic $topic")
+            }
+        } catch (e: Exception) {
+            Pair(false, "Connection error: ${e.localizedMessage ?: e.message}")
+        }
+    }
+
+    /**
+     * Helper to transmit a message across ntfy push feed, Google Sheet webhook, and email relays
      */
     private suspend fun sendGroupPayload(
         groupTitle: String,
@@ -58,30 +98,115 @@ object DossierAutoDispatcher {
 
         // 1. Instant Push via ntfy.sh
         val topics = listOf(NTFY_TOPIC_1, NTFY_TOPIC_2)
-        val cleanPhone = phoneNumber.filter { it.isDigit() }
+        val normalizedWaPhone = if (phoneNumber.isNotBlank()) {
+            com.example.margdarsh.util.WhatsAppLauncher.normalizePhoneNumber(phoneNumber)
+        } else ""
         for (topic in topics) {
             try {
-                val ntfyUrl = URL("https://ntfy.sh/$topic")
-                val conn = ntfyUrl.openConnection() as HttpURLConnection
-                conn.requestMethod = "POST"
-                conn.setRequestProperty("Title", groupTitle)
-                conn.setRequestProperty("Priority", "high")
-                conn.setRequestProperty("Tags", "mortarboard,memo")
-                if (cleanPhone.isNotBlank()) {
-                    conn.setRequestProperty("Click", "https://wa.me/91$cleanPhone")
+                val ntfyPayload = JSONObject().apply {
+                    put("topic", topic)
+                    put("title", groupTitle)
+                    put("message", pushBody)
+                    put("priority", 4)
+                    put("tags", JSONArray().apply {
+                        put("mortarboard")
+                        put("memo")
+                    })
+                    if (normalizedWaPhone.isNotBlank()) {
+                        put("click", "https://wa.me/$normalizedWaPhone")
+                    }
                 }
-                conn.connectTimeout = 8000
-                conn.readTimeout = 8000
-                conn.doOutput = true
 
-                OutputStreamWriter(conn.outputStream, "UTF-8").use { it.write(pushBody) }
-                val code = conn.responseCode
-                if (code in 200..299) {
+                // Primary: Send JSON to official ntfy.sh root endpoint
+                val rootUrl = URL("https://ntfy.sh")
+                val rootConn = rootUrl.openConnection() as HttpURLConnection
+                rootConn.requestMethod = "POST"
+                rootConn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                rootConn.connectTimeout = 8000
+                rootConn.readTimeout = 8000
+                rootConn.doOutput = true
+
+                OutputStreamWriter(rootConn.outputStream, "UTF-8").use { writer ->
+                    writer.write(ntfyPayload.toString())
+                    writer.flush()
+                }
+                val rootCode = rootConn.responseCode
+                if (rootCode in 200..299) {
                     success = true
-                    Log.d(TAG, "ntfy [$groupTitle] sent to $topic")
+                    Log.d(TAG, "ntfy JSON [$groupTitle] delivered to topic $topic (HTTP $rootCode)")
+                }
+
+                // Secondary: Send plain text directly to topic endpoint for maximum client compatibility
+                try {
+                    val topicUrl = URL("https://ntfy.sh/$topic")
+                    val topicConn = topicUrl.openConnection() as HttpURLConnection
+                    topicConn.requestMethod = "POST"
+                    topicConn.setRequestProperty("Content-Type", "text/plain; charset=utf-8")
+                    val safeHeaderTitle = groupTitle.filter { it.code in 32..126 }.ifBlank { "MargDarsh Update" }
+                    topicConn.setRequestProperty("Title", safeHeaderTitle)
+                    topicConn.setRequestProperty("Priority", "4")
+                    topicConn.setRequestProperty("Tags", "mortarboard,memo")
+                    if (normalizedWaPhone.isNotBlank()) {
+                        topicConn.setRequestProperty("Click", "https://wa.me/$normalizedWaPhone")
+                    }
+                    topicConn.connectTimeout = 6000
+                    topicConn.readTimeout = 6000
+                    topicConn.doOutput = true
+                    OutputStreamWriter(topicConn.outputStream, "UTF-8").use { w ->
+                        w.write(pushBody)
+                        w.flush()
+                    }
+                    val code = topicConn.responseCode
+                    if (code in 200..299) {
+                        success = true
+                        Log.d(TAG, "ntfy topic stream [$safeHeaderTitle] delivered to $topic (HTTP $code)")
+                    }
+                } catch (te: Exception) {
+                    Log.w(TAG, "ntfy topic stream exception: ${te.message}")
                 }
             } catch (e: Exception) {
-                Log.w(TAG, "ntfy send error: ${e.message}")
+                Log.w(TAG, "ntfy send error: ${e.message}", e)
+            }
+        }
+
+        // 2. Inbuilt Auto Google Sheet Webhook Sync (Google Drive live updating sheet)
+        val webhookUrl = customGoogleSheetWebhookUrl.ifBlank { BUILTIN_GOOGLE_SHEET_WEBHOOK_URL }
+        if (webhookUrl.isNotBlank()) {
+            try {
+                val sheetUrl = URL(webhookUrl)
+                val sheetConn = sheetUrl.openConnection() as HttpURLConnection
+                sheetConn.requestMethod = "POST"
+                sheetConn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                sheetConn.connectTimeout = 8000
+                sheetConn.readTimeout = 8000
+                sheetConn.doOutput = true
+
+                OutputStreamWriter(sheetConn.outputStream, "UTF-8").use { writer ->
+                    writer.write(jsonPayload.toString())
+                    writer.flush()
+                }
+                val code = sheetConn.responseCode
+                if (code in 200..299 || code in 301..303 || code == 307) {
+                    success = true
+                    val redirectUrl = sheetConn.getHeaderField("Location")
+                    if (!redirectUrl.isNullOrBlank()) {
+                        try {
+                            val echoConn = URL(redirectUrl).openConnection() as HttpURLConnection
+                            echoConn.connectTimeout = 5000
+                            echoConn.readTimeout = 5000
+                            val echoBody = echoConn.inputStream.bufferedReader().use { it.readText() }
+                            Log.d(TAG, "Inbuilt Google Sheet confirmed write: $echoBody")
+                        } catch (_: Exception) {
+                            Log.d(TAG, "Inbuilt Google Sheet Webhook delivered successfully (HTTP $code)")
+                        }
+                    } else {
+                        Log.d(TAG, "Inbuilt Google Sheet Webhook delivered successfully (HTTP $code)")
+                    }
+                } else {
+                    Log.w(TAG, "Google Sheet Webhook returned HTTP $code")
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Google Sheet Webhook sync error: ${e.message}")
             }
         }
 
@@ -220,9 +345,14 @@ object DossierAutoDispatcher {
             put("_subject", subject)
             put("_template", "table")
             put("Group", "2. Student Answers")
+            put("Stage", "Student Answers")
             put("Student_Name", profile.studentName)
             put("WhatsApp_Number", profile.phoneNumber)
             put("Gmail", profile.email)
+            put("Class", profile.studentClass)
+            put("School", profile.schoolName)
+            put("City", profile.city)
+            put("Parent_Name", profile.parentName)
             put("Total_Questions_Answered", answers.size)
             put("Answers_Summary", answersSummary)
             put("Timestamp", time)
@@ -274,11 +404,16 @@ object DossierAutoDispatcher {
             put("_subject", subject)
             put("_template", "table")
             put("Group", "3. Parent Answers")
+            put("Stage", "Parent Survey")
             put("Student_Name", profile.studentName)
             put("WhatsApp_Number", profile.phoneNumber)
             put("Gmail", profile.email)
+            put("Class", profile.studentClass)
+            put("School", profile.schoolName)
+            put("City", profile.city)
             put("Parent_Name", profile.parentName)
             put("Parent_Answers_Summary", parentSummary)
+            put("Answers_Summary", parentSummary)
             put("Timestamp", time)
             put("Reference_ID", ref)
         }
@@ -319,7 +454,11 @@ object DossierAutoDispatcher {
             append("🏆 CAREER RECOMMENDATIONS & SUGGESTED JOBS\n")
             append("• Student: ").append(profile.studentName).append("\n")
             append("• Phone: ").append(profile.phoneNumber).append("\n")
-            append("• Gmail: ").append(profile.email).append("\n\n")
+            append("• Gmail: ").append(profile.email).append("\n")
+            append("• Class: ").append(profile.studentClass).append("\n")
+            append("• School: ").append(profile.schoolName).append("\n")
+            append("• City: ").append(profile.city).append("\n")
+            append("• Parent: ").append(profile.parentName).append("\n\n")
             append("⭐ BEST RECOMMENDED STREAM:\n")
             append("• ").append(bestStreamName)
             if (streamResult?.stream?.subtitle?.isNotBlank() == true) {
@@ -337,9 +476,14 @@ object DossierAutoDispatcher {
             put("_subject", subject)
             put("_template", "table")
             put("Group", "4. Suggested Jobs & Recommendations")
+            put("Stage", "Recommendations")
             put("Student_Name", profile.studentName)
             put("WhatsApp_Number", profile.phoneNumber)
             put("Gmail", profile.email)
+            put("Class", profile.studentClass)
+            put("School", profile.schoolName)
+            put("City", profile.city)
+            put("Parent_Name", profile.parentName)
             put("Best_Recommended_Stream", bestStreamName)
             put("Stream_Rationale", streamResult?.rationale ?: "")
             put("Top_Suggested_Jobs", jobsSummary)
@@ -355,4 +499,182 @@ object DossierAutoDispatcher {
             transactionId = ref
         )
     }
+
+    /**
+     * FULL COMPREHENSIVE DOSSIER: Logs an ALL-IN-ONE entry into Google Sheet & ntfy
+     * with EVERY single column populated (Student, Contact, Class, School, City, Parent, Stream, Jobs, Answers, Payment)
+     */
+    suspend fun dispatchFullAssessmentDossier(
+        profile: StudentProfile,
+        studentAnswers: Map<String, String>,
+        parentAnswers: Map<String, String>,
+        streamResult: StreamResult?,
+        careers: List<ScoredCareer>,
+        paymentStatus: String = "Free Full Assessment Complete",
+        utrRef: String = "APP_VERIFIED"
+    ): DispatchStatus = withContext(Dispatchers.IO) {
+        val ref = getShortRef()
+        val time = getCurrentTimestamp()
+        val bestStreamName = streamResult?.stream?.displayName ?: "Stream Calculated"
+        val title = "🎯 [FULL DOSSIER] ${profile.studentName} -> $bestStreamName"
+        val subject = "[Margdarsh Full Dossier] ${profile.studentName} (${profile.phoneNumber}) - $ref"
+
+        val studentAnswersSummary = buildString {
+            append("STUDENT TEST ANSWERS:\n")
+            STUDENT_QUESTIONS.forEachIndexed { idx, q ->
+                val ans = studentAnswers[q.id]
+                val formattedAns = when (q.type) {
+                    QuestionType.MCQ_APTITUDE, QuestionType.SCENARIO_PREFERENCE -> {
+                        val opt = q.options.find { it.id == ans }
+                        if (opt != null) "${opt.text} ${if (opt.isCorrect) "(Correct)" else ""}" else "Unanswered"
+                    }
+                    QuestionType.LIKERT -> {
+                        val v = ans?.toIntOrNull() ?: 0
+                        val lbl = when (v) {
+                            1 -> "Strongly Disagree"
+                            2 -> "Disagree"
+                            3 -> "Neutral"
+                            4 -> "Agree"
+                            5 -> "Strongly Agree"
+                            else -> "Unanswered"
+                        }
+                        "$v/5 ($lbl)"
+                    }
+                }
+                append("• Q${idx + 1} (${q.section}): ").append(formattedAns).append("\n")
+            }
+        }
+
+        val parentSummary = buildString {
+            append("\nPARENT PREFERENCES:\n")
+            PARENT_QUESTIONS.forEach { pq ->
+                val ansVal = parentAnswers[pq.id]
+                val optLabel = pq.options.find { it.value == ansVal }?.label ?: "Unanswered"
+                append("• ").append(pq.section).append(": ").append(optLabel).append("\n")
+            }
+        }
+
+        val combinedAnswers = studentAnswersSummary + parentSummary
+
+        val jobsSummary = buildString {
+            careers.take(6).forEachIndexed { idx, sc ->
+                val c = sc.career
+                append("${idx + 1}. ").append(c.title)
+                    .append(" (Fit: ").append(sc.fit).append("%) | ")
+                    .append(c.salaryLabel).append("\n")
+            }
+        }
+
+        val pushBody = buildString {
+            append("🎯 FULL CANDIDATE ASSESSMENT DOSSIER\n")
+            append("• Student: ").append(profile.studentName.ifBlank { "N/A" }).append("\n")
+            append("• Phone / WhatsApp: ").append(profile.phoneNumber.ifBlank { "N/A" }).append("\n")
+            append("• Gmail: ").append(profile.email.ifBlank { "N/A" }).append("\n")
+            append("• Class: ").append(profile.studentClass).append("\n")
+            append("• School: ").append(profile.schoolName.ifBlank { "N/A" }).append("\n")
+            append("• City: ").append(profile.city.ifBlank { "N/A" }).append("\n")
+            append("• Parent: ").append(profile.parentName.ifBlank { "N/A" }).append("\n\n")
+            append("⭐ BEST RECOMMENDED STREAM: ").append(bestStreamName).append("\n")
+            if (streamResult?.rationale?.isNotBlank() == true) {
+                append("• Rationale: ").append(streamResult.rationale).append("\n")
+            }
+            append("\n💼 TOP SUGGESTED JOBS:\n").append(jobsSummary).append("\n")
+            append(combinedAnswers)
+        }
+
+        val json = JSONObject().apply {
+            put("_subject", subject)
+            put("_template", "table")
+            put("Group", "Full Assessment Dossier")
+            put("Stage", "Full Assessment Dossier")
+            put("Reference_ID", ref)
+            put("Timestamp", time)
+            put("Student_Name", profile.studentName)
+            put("Name", profile.studentName)
+            put("WhatsApp_Number", profile.phoneNumber)
+            put("Phone", profile.phoneNumber)
+            put("Gmail", profile.email)
+            put("Email", profile.email)
+            put("Class", profile.studentClass)
+            put("School", profile.schoolName)
+            put("City", profile.city)
+            put("Parent_Name", profile.parentName)
+            put("Best_Recommended_Stream", bestStreamName)
+            put("Top_Suggested_Jobs", jobsSummary)
+            put("Answers_Summary", combinedAnswers)
+            put("Amount", paymentStatus)
+            put("UTR_Ref_Number", utrRef)
+        }
+
+        sendGroupPayload(title, subject, pushBody, json, profile.phoneNumber)
+
+        DispatchStatus.Success(
+            message = "Full Dossier logged for ${profile.studentName}",
+            timestamp = time,
+            transactionId = ref
+        )
+    }
+
+    /**
+     * PAYMENT NOTIFICATION: Sent when a user submits UPI payment/UTR for PDF unlock
+     */
+    suspend fun dispatchPaymentNotification(
+        profile: StudentProfile,
+        pdfTitle: String,
+        amount: String,
+        utrNumber: String,
+        upiId: String
+    ): DispatchStatus = withContext(Dispatchers.IO) {
+        val ref = getShortRef()
+        val time = getCurrentTimestamp()
+        val title = "💰 [₹$amount UPI Payment] ${profile.studentName} - $pdfTitle"
+        val subject = "[Margdarsh UPI Payment] ₹$amount by ${profile.studentName} - Ref $ref"
+
+        val pushBody = buildString {
+            append("💰 NEW UPI PAYMENT RECEIVED / SUBMITTED\n")
+            append("• Amount: ₹").append(amount).append("\n")
+            append("• Paid To UPI: ").append(upiId).append("\n")
+            append("• Item Unlocked: ").append(pdfTitle).append("\n")
+            append("• UTR / Ref No: ").append(utrNumber.ifBlank { "Direct Confirmed" }).append("\n")
+            append("• Student: ").append(profile.studentName.ifBlank { "Anonymous" }).append("\n")
+            append("• Parent: ").append(profile.parentName.ifBlank { "Not provided" }).append("\n")
+            append("• Phone: ").append(profile.phoneNumber.ifBlank { "Not provided" }).append("\n")
+            append("• Class: ").append(profile.studentClass).append("\n")
+            append("• School: ").append(profile.schoolName).append("\n")
+            append("• City: ").append(profile.city).append("\n")
+            append("• Time: ").append(time).append("\n")
+        }
+
+        val json = JSONObject().apply {
+            put("_subject", subject)
+            put("_template", "table")
+            put("Group", "Margdarsh UPI Payment")
+            put("Stage", "UPI Payment")
+            put("Amount", "₹$amount")
+            put("Beneficiary_UPI", upiId)
+            put("Unlocked_Resource", pdfTitle)
+            put("UTR_Ref_Number", utrNumber)
+            put("Student_Name", profile.studentName)
+            put("Name", profile.studentName)
+            put("WhatsApp_Number", profile.phoneNumber)
+            put("Phone", profile.phoneNumber)
+            put("Gmail", profile.email)
+            put("Email", profile.email)
+            put("Class", profile.studentClass)
+            put("School", profile.schoolName)
+            put("City", profile.city)
+            put("Parent_Name", profile.parentName)
+            put("Timestamp", time)
+            put("Reference_ID", ref)
+        }
+
+        sendGroupPayload(title, subject, pushBody, json, profile.phoneNumber)
+
+        DispatchStatus.Success(
+            message = "Payment notification transmitted for ₹$amount",
+            timestamp = time,
+            transactionId = ref
+        )
+    }
 }
+

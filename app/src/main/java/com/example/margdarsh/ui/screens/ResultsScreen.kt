@@ -104,6 +104,7 @@ fun ResultsScreen(
     onSaveProfile: (com.example.margdarsh.data.StudentProfile) -> Unit,
     onCloseProfileDialog: () -> Unit,
     reportText: String,
+    onSyncDossier: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -312,6 +313,29 @@ fun ResultsScreen(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    OutlinedButton(
+                        onClick = onSyncDossier,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, ForestGreen),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = ForestGreen),
+                        modifier = Modifier.testTag("push_full_dossier_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CloudDone,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = ForestGreen
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Push Full Dossier to Google Sheet",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         }

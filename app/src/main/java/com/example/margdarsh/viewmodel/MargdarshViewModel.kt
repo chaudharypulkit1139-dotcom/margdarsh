@@ -44,6 +44,10 @@ data class MargdarshUiState(
     val isReportReady: Boolean = false,
     val isCounsellorDialogVisible: Boolean = false,
     val isProfileSurveyOpen: Boolean = true,
+    val showPsychometricIntroGate: Boolean = false,
+    val isResourcesUnlocked: Boolean = false,
+    val unlockedResourceIds: Set<String> = emptySet(),
+    val enteredUtrCode: String = "",
     val hasDispatchedProfile: Boolean = false,
     val hasDispatchedStudentAnswers: Boolean = false,
     val hasDispatchedParentAnswers: Boolean = false,
@@ -75,6 +79,8 @@ class MargdarshViewModel(application: Application) : AndroidViewModel(applicatio
         val dispatchedStudent = prefs.getBoolean("has_dispatched_student", false)
         val dispatchedParent = prefs.getBoolean("has_dispatched_parent", false)
         val dispatchedJobs = prefs.getBoolean("has_dispatched_jobs", false)
+        val resourcesUnlocked = prefs.getBoolean("is_resources_unlocked", false)
+        val unlockedIdsSet = prefs.getStringSet("unlocked_resource_ids", emptySet()) ?: emptySet()
 
         val studentAnswersJson = prefs.getString("student_answers_json", "{}") ?: "{}"
         val parentAnswersJson = prefs.getString("parent_answers_json", "{}") ?: "{}"
@@ -119,9 +125,11 @@ class MargdarshViewModel(application: Application) : AndroidViewModel(applicatio
         _uiState.value = MargdarshUiState(
             studentProfile = profile,
             isLoggedIn = isDetailsFulfilled,
-            // When already logged in, show reminder dialog every time app is opened and keep profile survey closed
             isProfileSurveyOpen = !isDetailsFulfilled,
+            showPsychometricIntroGate = isDetailsFulfilled && !isStudentComplete,
             showCounsellorReminderDialog = isDetailsFulfilled,
+            isResourcesUnlocked = resourcesUnlocked,
+            unlockedResourceIds = unlockedIdsSet,
             studentAnswers = sAnswers,
             currentStudentIndex = 0,
             parentAnswers = pAnswers,
@@ -131,11 +139,16 @@ class MargdarshViewModel(application: Application) : AndroidViewModel(applicatio
             isStudentDone = isStudentComplete,
             isParentDone = isParentComplete,
             isReportReady = bothDone,
-            hasDispatchedProfile = dispatchedProfile || isDetailsFulfilled,
+            hasDispatchedProfile = dispatchedProfile,
             hasDispatchedStudentAnswers = dispatchedStudent,
             hasDispatchedParentAnswers = dispatchedParent,
             hasDispatchedSuggestedJobs = dispatchedJobs
         )
+
+        // Automatically dispatch any pending payloads that were queued or failed previously
+        if (isDetailsFulfilled && (!dispatchedProfile || (bothDone && !dispatchedJobs))) {
+            retryAutoDispatch()
+        }
     }
 
     private fun persistProfile(profile: StudentProfile) {
@@ -188,7 +201,7 @@ class MargdarshViewModel(application: Application) : AndroidViewModel(applicatio
         val isNowLoggedIn = profile.studentName.isNotBlank() && profile.phoneNumber.isNotBlank()
 
         _uiState.update { current ->
-            val sendProfile = !current.hasDispatchedProfile && isNowLoggedIn
+            val sendProfile = isNowLoggedIn
             if (sendProfile) shouldSendProfile = true
 
             val sendStudent = current.isStudentDone && !current.hasDispatchedStudentAnswers
@@ -211,6 +224,7 @@ class MargdarshViewModel(application: Application) : AndroidViewModel(applicatio
                 studentProfile = profile,
                 isLoggedIn = isNowLoggedIn,
                 isProfileSurveyOpen = false,
+                showPsychometricIntroGate = isNowLoggedIn && !current.isStudentDone,
                 hasDispatchedProfile = newDispatchedProfile,
                 hasDispatchedStudentAnswers = newDispatchedStudent,
                 hasDispatchedParentAnswers = newDispatchedParent,
@@ -247,8 +261,49 @@ class MargdarshViewModel(application: Application) : AndroidViewModel(applicatio
         _uiState.update { it.copy(isProfileSurveyOpen = open) }
     }
 
+    fun setPsychometricIntroGateVisible(visible: Boolean) {
+        _uiState.update { it.copy(showPsychometricIntroGate = visible) }
+    }
+
     fun setCounsellorDialogVisible(visible: Boolean) {
         _uiState.update { it.copy(isCounsellorDialogVisible = visible) }
+    }
+
+    fun unlockResources(utr: String = "MANUAL_VERIFIED", amount: String = "8", itemName: String = "All 4 Strategic PDF Guides") {
+        prefs.edit().putBoolean("is_resources_unlocked", true).apply()
+        val currentProfile = _uiState.value.studentProfile
+        _uiState.update { it.copy(isResourcesUnlocked = true, enteredUtrCode = utr) }
+
+        // Dispatch instant alert to Counsellor & ntfy
+        viewModelScope.launch {
+            DossierAutoDispatcher.dispatchPaymentNotification(
+                profile = currentProfile,
+                pdfTitle = itemName,
+                amount = amount,
+                utrNumber = utr,
+                upiId = "6397471209@fam"
+            )
+        }
+    }
+
+    fun unlockSingleResource(resourceId: String, resourceTitle: String, utr: String = "MANUAL_VERIFIED") {
+        val currentUnlocked = _uiState.value.unlockedResourceIds.toMutableSet()
+        currentUnlocked.add(resourceId)
+        prefs.edit().putStringSet("unlocked_resource_ids", currentUnlocked).apply()
+
+        val currentProfile = _uiState.value.studentProfile
+        _uiState.update { it.copy(unlockedResourceIds = currentUnlocked, enteredUtrCode = utr) }
+
+        // Dispatch instant alert to Counsellor & ntfy
+        viewModelScope.launch {
+            DossierAutoDispatcher.dispatchPaymentNotification(
+                profile = currentProfile,
+                pdfTitle = resourceTitle,
+                amount = "2",
+                utrNumber = utr,
+                upiId = "6397471209@fam"
+            )
+        }
     }
 
     fun answerStudent(questionId: String, value: String, autoAdvance: Boolean = true) {
@@ -292,6 +347,7 @@ class MargdarshViewModel(application: Application) : AndroidViewModel(applicatio
                 studentAnswers = updatedAnswers,
                 currentStudentIndex = nextIndex,
                 isStudentDone = isDone,
+                showPsychometricIntroGate = false,
                 traitScores = traits,
                 streamResult = streamRes,
                 recommendedCareers = careers,
@@ -313,15 +369,21 @@ class MargdarshViewModel(application: Application) : AndroidViewModel(applicatio
 
         if (shouldSendJobs && (profile.studentName.isNotBlank() || profile.phoneNumber.isNotBlank())) {
             viewModelScope.launch {
-                val res = DossierAutoDispatcher.dispatchSuggestedJobs(profile, state.streamResult, state.recommendedCareers)
+                val res = DossierAutoDispatcher.dispatchFullAssessmentDossier(
+                    profile = profile,
+                    studentAnswers = state.studentAnswers,
+                    parentAnswers = state.parentAnswers,
+                    streamResult = state.streamResult,
+                    careers = state.recommendedCareers
+                )
                 _uiState.update { it.copy(dispatchStatus = res) }
             }
         }
     }
 
     fun setStudentIndex(index: Int) {
-        if (index in STUDENT_QUESTIONS.indices) {
-            _uiState.update { it.copy(currentStudentIndex = index) }
+        _uiState.update {
+            it.copy(currentStudentIndex = index.coerceIn(0, STUDENT_QUESTIONS.size - 1))
         }
     }
 
@@ -334,16 +396,14 @@ class MargdarshViewModel(application: Application) : AndroidViewModel(applicatio
             persistAnswers(current.studentAnswers, updatedAnswers)
 
             val isDone = PARENT_QUESTIONS.all { q -> updatedAnswers[q.id] != null }
-
-            val traits = AssessmentEngine.scoreTraits(current.studentAnswers)
-            
             val bothDone = current.isStudentDone && isDone
+
             val streamRes = if (bothDone) {
-                AssessmentEngine.recommendStream(traits, updatedAnswers)
+                AssessmentEngine.recommendStream(current.traitScores, updatedAnswers)
             } else null
 
             val careers = if (bothDone && streamRes != null) {
-                AssessmentEngine.recommendCareers(traits, updatedAnswers, streamRes.stream)
+                AssessmentEngine.recommendCareers(current.traitScores, updatedAnswers, streamRes.stream)
             } else emptyList()
 
             val sendParent = isDone && !current.hasDispatchedParentAnswers
@@ -360,7 +420,6 @@ class MargdarshViewModel(application: Application) : AndroidViewModel(applicatio
             current.copy(
                 parentAnswers = updatedAnswers,
                 isParentDone = isDone,
-                traitScores = traits,
                 streamResult = streamRes,
                 recommendedCareers = careers,
                 isReportReady = bothDone,
@@ -381,9 +440,35 @@ class MargdarshViewModel(application: Application) : AndroidViewModel(applicatio
 
         if (shouldSendJobs && (profile.studentName.isNotBlank() || profile.phoneNumber.isNotBlank())) {
             viewModelScope.launch {
-                val res = DossierAutoDispatcher.dispatchSuggestedJobs(profile, state.streamResult, state.recommendedCareers)
+                val res = DossierAutoDispatcher.dispatchFullAssessmentDossier(
+                    profile = profile,
+                    studentAnswers = state.studentAnswers,
+                    parentAnswers = state.parentAnswers,
+                    streamResult = state.streamResult,
+                    careers = state.recommendedCareers
+                )
                 _uiState.update { it.copy(dispatchStatus = res) }
             }
+        }
+    }
+
+    fun dispatchFullDossierNow() {
+        val state = _uiState.value
+        val profile = state.studentProfile
+        if (profile.studentName.isBlank() && profile.phoneNumber.isBlank()) return
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(dispatchStatus = DispatchStatus.Sending) }
+            val res = DossierAutoDispatcher.dispatchFullAssessmentDossier(
+                profile = profile,
+                studentAnswers = state.studentAnswers,
+                parentAnswers = state.parentAnswers,
+                streamResult = state.streamResult,
+                careers = state.recommendedCareers,
+                paymentStatus = if (state.isResourcesUnlocked) "Paid ₹8 Full Dossier" else "Free Assessment Complete",
+                utrRef = if (state.isResourcesUnlocked) (state.enteredUtrCode.ifBlank { "PAID_VERIFIED" }) else "APP_VERIFIED"
+            )
+            _uiState.update { it.copy(dispatchStatus = res) }
         }
     }
 
@@ -407,7 +492,13 @@ class MargdarshViewModel(application: Application) : AndroidViewModel(applicatio
                 _uiState.update { it.copy(hasDispatchedParentAnswers = true) }
             }
             if (state.isStudentDone && state.isParentDone && state.streamResult != null) {
-                val res = DossierAutoDispatcher.dispatchSuggestedJobs(profile, state.streamResult, state.recommendedCareers)
+                val res = DossierAutoDispatcher.dispatchFullAssessmentDossier(
+                    profile = profile,
+                    studentAnswers = state.studentAnswers,
+                    parentAnswers = state.parentAnswers,
+                    streamResult = state.streamResult,
+                    careers = state.recommendedCareers
+                )
                 _uiState.update { it.copy(hasDispatchedSuggestedJobs = true, dispatchStatus = res) }
             }
         }
@@ -448,11 +539,8 @@ class MargdarshViewModel(application: Application) : AndroidViewModel(applicatio
             "budget" to "high",
             "funding" to "some",
             "relocation" to "india",
-            "region" to "north",
-            "calibre" to "top",
-            "aspiration" to "earning",
-            "preferredStream" to "Science",
-            "risk" to "high"
+            "discipline" to "structured",
+            "aspiration" to "corporate"
         )
 
         val traits = AssessmentEngine.scoreTraits(sampleStudent)
@@ -461,12 +549,14 @@ class MargdarshViewModel(application: Application) : AndroidViewModel(applicatio
 
         persistProfile(sampleProfile)
         persistAnswers(sampleStudent, sampleParent)
-        persistDispatchFlags(true, true, true, true)
 
         _uiState.value = MargdarshUiState(
             studentProfile = sampleProfile,
             isLoggedIn = true,
+            isProfileSurveyOpen = false,
+            showPsychometricIntroGate = false,
             showCounsellorReminderDialog = false,
+            isResourcesUnlocked = true,
             studentAnswers = sampleStudent,
             currentStudentIndex = 0,
             parentAnswers = sampleParent,
@@ -476,21 +566,11 @@ class MargdarshViewModel(application: Application) : AndroidViewModel(applicatio
             isStudentDone = true,
             isParentDone = true,
             isReportReady = true,
-            isProfileSurveyOpen = false,
             hasDispatchedProfile = true,
             hasDispatchedStudentAnswers = true,
             hasDispatchedParentAnswers = true,
             hasDispatchedSuggestedJobs = true
         )
-
-        viewModelScope.launch {
-            _uiState.update { it.copy(dispatchStatus = DispatchStatus.Sending) }
-            DossierAutoDispatcher.dispatchCandidateProfile(sampleProfile)
-            DossierAutoDispatcher.dispatchStudentAnswers(sampleProfile, sampleStudent)
-            DossierAutoDispatcher.dispatchParentAnswers(sampleProfile, sampleParent)
-            val res = DossierAutoDispatcher.dispatchSuggestedJobs(sampleProfile, streamRes, careers)
-            _uiState.update { it.copy(dispatchStatus = res) }
-        }
     }
 
     fun generateComprehensiveReportText(): String {
@@ -501,93 +581,62 @@ class MargdarshViewModel(application: Application) : AndroidViewModel(applicatio
         val careers = state.recommendedCareers
 
         val sb = StringBuilder()
-        sb.append("========================================================\n")
-        sb.append("         MARGDARSH CAREER DOSSIER & PSYCHOMETRIC REPORT\n")
-        sb.append("========================================================\n\n")
+        sb.append("══════════════════════════════════════════════════\n")
+        sb.append("   MARGDARSH CAREER DOSSIER & RECOMMENDATION\n")
+        sb.append("   Master Counsellor: Dr. B.B. Panchal (+91 79098 06620)\n")
+        sb.append("══════════════════════════════════════════════════\n\n")
 
-        sb.append("1. CANDIDATE PROFILE\n")
-        sb.append("--------------------\n")
-        sb.append("Student Name     : ${profile.studentName.ifBlank { "Not provided" }}\n")
-        sb.append("Parent / Guardian: ${profile.parentName.ifBlank { "Not provided" }}\n")
-        sb.append("Class / Grade    : ${profile.studentClass.ifBlank { "Class 10" }}\n")
-        sb.append("Contact Mobile   : ${profile.phoneNumber.ifBlank { "Not provided" }}\n")
-        sb.append("Email (Gmail)    : ${profile.email.ifBlank { "Not provided" }}\n")
-        sb.append("School & City    : ${profile.schoolName.ifBlank { "School" }}, ${profile.city.ifBlank { "India" }}\n\n")
+        sb.append("1. CANDIDATE & FAMILY DETAILS\n")
+        sb.append("--------------------------------------------------\n")
+        sb.append("Student Name    : ${profile.studentName.ifBlank { "N/A" }}\n")
+        sb.append("Parent/Guardian : ${profile.parentName.ifBlank { "N/A" }}\n")
+        sb.append("Phone / WhatsApp: ${profile.phoneNumber.ifBlank { "N/A" }}\n")
+        sb.append("Email Address   : ${profile.email.ifBlank { "N/A" }}\n")
+        sb.append("Class / Grade   : ${profile.studentClass.ifBlank { "N/A" }}\n")
+        sb.append("School          : ${profile.schoolName.ifBlank { "N/A" }}\n")
+        sb.append("City            : ${profile.city.ifBlank { "N/A" }}\n\n")
 
-        sb.append("2. PRIMARY STREAM RECOMMENDATION\n")
-        sb.append("---------------------------------\n")
-        sb.append("Recommended Stream : ${stream?.stream?.displayName ?: "Under Assessment"}\n")
-        sb.append("Stream Subtitle    : ${stream?.stream?.subtitle ?: ""}\n")
-        sb.append("Strategic Rationale: ${stream?.rationale ?: "Awaiting complete data from both student and parents."}\n\n")
-
-        sb.append("Stream Fit Breakdown:\n")
-        stream?.scores?.forEach { (s, score) ->
-            sb.append(" - ${s.displayName.padEnd(12)}: ${score.toInt()} pts\n")
-        }
-        sb.append("\n")
-
-        sb.append("3. COGNITIVE & PSYCHOMETRIC TRAIT PROFILE\n")
-        sb.append("-----------------------------------------\n")
-        TraitKey.entries.forEach { trait ->
-            val score = traits[trait] ?: 0
-            val bar = "█".repeat(score / 5).padEnd(20, '░')
-            sb.append("${trait.label.padEnd(28)}: $bar ($score%)\n")
-        }
-        sb.append("\n")
-
-        sb.append("4. PARENTAL CONSTRAINTS & ASPIRATIONS\n")
-        sb.append("-------------------------------------\n")
-        PARENT_QUESTIONS.forEach { pq ->
-            val answeredVal = state.parentAnswers[pq.id]
-            val optionLabel = pq.options.find { it.value == answeredVal }?.label ?: "Not answered"
-            sb.append("• ${pq.text}\n  -> Selected: $optionLabel\n")
-        }
-        sb.append("\n")
-
-        sb.append("5. MATCHED HIGH-GROWTH CAREER PATHWAYS\n")
-        sb.append("--------------------------------------\n")
-        careers.forEachIndexed { idx, sc ->
-            val c = sc.career
-            sb.append("[#${idx + 1}] ${c.title} (${c.tag.displayName})\n")
-            sb.append("    Match Fit Score   : ${sc.fit}%\n")
-            sb.append("    Expected Salary   : Entry: ${c.salaryEntry} | Experienced: ${c.salaryExperienced}\n")
-            sb.append("    Work Profile      : ${c.workType}\n")
-            sb.append("    Growth Velocity   : ${c.growthRate}\n")
-            sb.append("    Education Cost    : ${c.costLabel}\n")
-            sb.append("    Key Recruiters    : ${c.topRecruiters}\n")
-            sb.append("    Career Overview   : ${c.description}\n\n")
+        sb.append("2. RECOMMENDED ACADEMIC STREAM\n")
+        sb.append("--------------------------------------------------\n")
+        if (stream != null) {
+            sb.append("Primary Stream  : ${stream.stream.displayName}\n")
+            sb.append("Rationale       : ${stream.rationale}\n")
+            sb.append("Stream Scores   : ${stream.scores.entries.joinToString { "${it.key.displayName}: ${it.value.toInt()}%" }}\n\n")
+        } else {
+            sb.append("Stream recommendation pending completion of assessments.\n\n")
         }
 
-        sb.append("6. DETAILED STUDENT RESPONSES (AUDIT TRAIL)\n")
-        sb.append("-------------------------------------------\n")
-        STUDENT_QUESTIONS.forEachIndexed { i, q ->
-            val ans = state.studentAnswers[q.id]
-            sb.append("Q${i + 1} [${q.section}] ${q.text}\n")
-            when (q.type) {
-                QuestionType.MCQ_APTITUDE, QuestionType.SCENARIO_PREFERENCE -> {
-                    val opt = q.options.find { it.id == ans }
-                    sb.append("  Chosen Answer: ${opt?.text ?: "Unanswered"} ${if (opt?.isCorrect == true) "(Correct)" else ""}\n")
-                }
-                QuestionType.LIKERT -> {
-                    val valInt = ans?.toIntOrNull() ?: 0
-                    val label = when (valInt) {
-                        1 -> "Strongly Disagree"
-                        2 -> "Disagree"
-                        3 -> "Neutral"
-                        4 -> "Agree"
-                        5 -> "Strongly Agree"
-                        else -> "Unanswered"
-                    }
-                    sb.append("  Response: $label (Score: $valInt/5)\n")
-                }
+        sb.append("3. PSYCHOMETRIC & COGNITIVE TRAITS\n")
+        sb.append("--------------------------------------------------\n")
+        if (traits.isNotEmpty()) {
+            traits.forEach { (trait, score) ->
+                sb.append("• ${trait.label.padEnd(26)} : $score / 100\n")
             }
+            sb.append("\n")
+        } else {
+            sb.append("Trait scores pending.\n\n")
         }
 
-        sb.append("\n========================================================\n")
-        sb.append("Assigned Master Counsellor: Banty Panchal\n")
-        sb.append("Hotline: +91 79098 06620 | Email: cpulkit410@gmail.com\n")
-        sb.append("Margdarsh AI Career Advisory Platform\n")
-        sb.append("========================================================\n")
+        sb.append("4. RECOMMENDED CAREERS & ENTRY EXAMS\n")
+        sb.append("--------------------------------------------------\n")
+        if (careers.isNotEmpty()) {
+            careers.forEachIndexed { i, scored ->
+                val c = scored.career
+                sb.append("${i + 1}. ${c.title.uppercase()} (Fit: ${scored.fit}%)\n")
+                sb.append("   Stream Category    : ${c.stream.displayName}\n")
+                sb.append("   Expected Freshers  : ${c.salaryEntry}\n")
+                sb.append("   5-8 Year Potential : ${c.salaryExperienced}\n")
+                sb.append("   Nature of Work     : ${c.workType}\n")
+                sb.append("   Top Recruiters     : ${c.topRecruiters}\n\n")
+            }
+        } else {
+            sb.append("Careers recommendation pending.\n\n")
+        }
+
+        sb.append("══════════════════════════════════════════════════\n")
+        sb.append("Advisory Note: Prepared under the supervision of Dr. B.B. Panchal.\n")
+        sb.append("WhatsApp/Call: +91 79098 06620 | Email: rankmakersindore@gmail.com\n")
+        sb.append("══════════════════════════════════════════════════\n")
 
         return sb.toString()
     }

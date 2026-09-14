@@ -21,9 +21,12 @@ import com.example.margdarsh.ui.components.MargdarshBottomBar
 import com.example.margdarsh.ui.components.MargdarshTab
 import com.example.margdarsh.ui.components.MargdarshTopBar
 import com.example.margdarsh.ui.components.ProfileSurveyDialog
+import com.example.margdarsh.ui.components.PsychometricIntroGateDialog
 import com.example.margdarsh.ui.screens.HomeScreen
 import com.example.margdarsh.ui.screens.ParentSurveyScreen
+import com.example.margdarsh.ui.screens.ResourcesScreen
 import com.example.margdarsh.ui.screens.ResultsScreen
+import com.example.margdarsh.ui.screens.SkillDevelopmentScreen
 import com.example.margdarsh.ui.screens.StudentTestScreen
 import com.example.margdarsh.ui.theme.MargdarshTheme
 import com.example.margdarsh.viewmodel.MargdarshViewModel
@@ -78,6 +81,8 @@ fun MargdarshApp(viewModel: MargdarshViewModel) {
                         onNavigateToStudent = { currentTab = MargdarshTab.STUDENT },
                         onNavigateToParent = { currentTab = MargdarshTab.PARENT },
                         onNavigateToResults = { currentTab = MargdarshTab.RESULTS },
+                        onNavigateToResources = { currentTab = MargdarshTab.RESOURCES },
+                        onNavigateToSkills = { currentTab = MargdarshTab.SKILLS },
                         onOpenProfileDialog = { viewModel.setProfileSurveyOpen(true) }
                     )
                 }
@@ -106,6 +111,20 @@ fun MargdarshApp(viewModel: MargdarshViewModel) {
                         }
                     )
                 }
+                MargdarshTab.RESOURCES -> {
+                    ResourcesScreen(
+                        uiState = uiState,
+                        onUnlockResources = { utr, amount, title ->
+                            viewModel.unlockResources(utr = utr, amount = amount, itemName = title)
+                        },
+                        onUnlockSingleResource = { resourceId, resourceTitle, utr ->
+                            viewModel.unlockSingleResource(resourceId = resourceId, resourceTitle = resourceTitle, utr = utr)
+                        }
+                    )
+                }
+                MargdarshTab.SKILLS -> {
+                    SkillDevelopmentScreen()
+                }
                 MargdarshTab.RESULTS -> {
                     ResultsScreen(
                         uiState = uiState,
@@ -120,22 +139,41 @@ fun MargdarshApp(viewModel: MargdarshViewModel) {
                         onSaveProfile = { profile -> viewModel.updateProfile(profile) },
                         onOpenCounsellorDialog = { viewModel.setCounsellorDialogVisible(true) },
                         onCloseCounsellorDialog = { viewModel.setCounsellorDialogVisible(false) },
+                        onSyncDossier = { viewModel.dispatchFullDossierNow() },
                         reportText = viewModel.generateComprehensiveReportText()
                     )
                 }
             }
 
-            // Global Profile Survey Dialog when opened from Home / Top
-            if (uiState.isProfileSurveyOpen && currentTab != MargdarshTab.RESULTS) {
+            // 1. Mandatory Unskippable Initial Registration Gate
+            if (uiState.isProfileSurveyOpen) {
                 ProfileSurveyDialog(
                     initialProfile = uiState.studentProfile,
-                    onDismiss = { viewModel.setProfileSurveyOpen(false) },
-                    onSave = { profile -> viewModel.updateProfile(profile) }
+                    onDismiss = {
+                        // Cannot dismiss if required details missing
+                        if (uiState.studentProfile.studentName.isNotBlank() && uiState.studentProfile.phoneNumber.isNotBlank()) {
+                            viewModel.setProfileSurveyOpen(false)
+                        }
+                    },
+                    onSave = { profile ->
+                        viewModel.updateProfile(profile)
+                    }
                 )
             }
 
-            // High-priority Counsellor Advisory Notice shown every time app opens for logged-in students
-            if (uiState.showCounsellorReminderDialog) {
+            // 2. Compelling "Why Take Psychometric Test" Gate Dialog (Shows right after registration)
+            if (uiState.showPsychometricIntroGate && !uiState.isStudentDone) {
+                PsychometricIntroGateDialog(
+                    profile = uiState.studentProfile,
+                    onStartTest = {
+                        viewModel.setPsychometricIntroGateVisible(false)
+                        currentTab = MargdarshTab.STUDENT
+                    }
+                )
+            }
+
+            // 3. High-priority Counsellor Advisory Notice for logged-in students
+            if (uiState.showCounsellorReminderDialog && !uiState.isProfileSurveyOpen && !uiState.showPsychometricIntroGate) {
                 CounsellorReminderDialog(
                     profile = uiState.studentProfile,
                     onDismiss = { viewModel.dismissCounsellorReminderDialog() }

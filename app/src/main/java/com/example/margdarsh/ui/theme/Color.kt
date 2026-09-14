@@ -2,27 +2,48 @@ package com.example.margdarsh.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-val ForestGreen = Color(0xFF3F4E3F)
-val ForestGreenDark = Color(0xFF283528)
-val ForestGreenLight = Color(0xFF5A6E5A)
+// =========================================================================
+// Official MargDarsh Brand Identity Palette (Derived from Logo)
+// =========================================================================
 
-val WarmClay = Color(0xFFC58C6D)
-val WarmClayDark = Color(0xFFA66F52)
-val WarmClayLight = Color(0xFFE5B59C)
+// Marg Navy: From "Marg" typography, book base pages, and tagline
+val MargNavy = Color(0xFF002B66)
+val MargNavyDark = Color(0xFF00193D)
+val MargNavyLight = Color(0xFF0F4285)
 
-val PaperBackground = Color(0xFFFCF9F5)
-val PaperSurface = Color(0xFFF5F0E8)
-val PaperSurfaceWarm = Color(0xFFF7ECE3)
-val CardBackground = Color(0xFFFFFFFF)
+// Darsh Royal: Vibrant compass dial, upward soaring arrow & "Darsh" text
+val RoyalBlue = Color(0xFF0B63CE)
+val RoyalBlueDark = Color(0xFF0052CC)
+val RoyalBlueLight = Color(0xFF2684FF)
 
-val InkTextPrimary = Color(0xFF27272A)
-val InkTextSecondary = Color(0xFF71717A)
-val InkTextMuted = Color(0xFFA1A1AA)
+// Amber Gold: Inner glowing book pages, star accent in 'a', & divider bar
+val AmberGold = Color(0xFFF5A623)
+val AmberGoldDark = Color(0xFFD97706)
+val AmberGoldLight = Color(0xFFFBBF24)
 
-val DividerColor = Color(0xFFE5E2DC)
-val InputBorder = Color(0xFFD6D1C7)
-val ProgressTrack = Color(0xFFEBE6DC)
+// Semantic Theme Mappings ensuring seamless app-wide integration
+val ForestGreen = MargNavy
+val ForestGreenDark = MargNavyDark
+val ForestGreenLight = RoyalBlue
 
-val SuccessGreen = Color(0xFF2E7D32)
-val WarningAmber = Color(0xFFD97706)
-val DestructiveRed = Color(0xFFDC2626)
+val WarmClay = AmberGold
+val WarmClayDark = AmberGoldDark
+val WarmClayLight = AmberGoldLight
+
+// Crisp modern surfaces matching clean white backdrop of logo
+val PaperBackground = Color(0xFFF8FAFC)     // Clean slate-tinted canvas
+val PaperSurface = Color(0xFFF1F5F9)        // Soft slate surface
+val PaperSurfaceWarm = Color(0xFFFFFBEB)    // Subtle warm amber-tinted surface
+val CardBackground = Color(0xFFFFFFFF)      // Pure white card surfaces
+
+val InkTextPrimary = Color(0xFF0A2540)      // Deep Navy high contrast
+val InkTextSecondary = Color(0xFF475569)    // Slate secondary
+val InkTextMuted = Color(0xFF94A3B8)        // Slate muted
+
+val DividerColor = Color(0xFFE2E8F0)
+val InputBorder = Color(0xFFCBD5E1)
+val ProgressTrack = Color(0xFFE2E8F0)
+
+val SuccessGreen = Color(0xFF10B981)
+val WarningAmber = Color(0xFFF59E0B)
+val DestructiveRed = Color(0xFFEF4444)
